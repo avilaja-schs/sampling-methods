@@ -1339,6 +1339,32 @@ function certPass() {
   confetti(true);
   const card = $('#certCard'); if (card) card.scrollIntoView({ behavior: REDUCE() ? 'auto' : 'smooth', block: 'start' });
 }
+/* ===== SCORE SEND v1: sends a passed TEST PREP score to Ms. Avila's "Lab Scores" Google Sheet =====
+   Same block in every lab. Script: avilaja-schs.github.io/score-collector/Code.gs. Empty SCORE_URL = off. */
+const SCORE_URL = "https://script.google.com/macros/s/AKfycbyFOV0OlzPiZmMu5gMMnLqyZscgHeC-K8kNRB_ZsZn-WK4lV8WggdrLVcJ9ySfq_rukEA/exec";
+const SCORE_SEND_T = {
+  en:{sending:"Sending your score to Ms. Avila…", sent:"✓ Score sent to Ms. Avila.", fail:"Could not send your score. Copy your certificate into your Google Doc instead."},
+  es:{sending:"Enviando tu puntaje a la Sra. Avila…", sent:"✓ Puntaje enviado a la Sra. Avila.", fail:"No se pudo enviar tu puntaje. Copia tu certificado en tu Google Doc."},
+  vi:{sending:"Đang gửi điểm cho cô Avila…", sent:"✓ Đã gửi điểm cho cô Avila.", fail:"Không gửi được điểm. Hãy dán giấy chứng nhận vào Google Doc của bạn."},
+};
+// o = {lab, name, period, score, total, lang}; pass = the object for this passed test (sent once per pass + name);
+// afterEl = element the status line goes right after.
+async function sendLabScore(o, pass, afterEl){
+  if (!SCORE_URL || !o.name || !afterEl) return;
+  const L = SCORE_SEND_T[o.lang] || SCORE_SEND_T.en, key = o.name + "|" + o.period;
+  let msg = document.getElementById("score-send-msg");
+  if (!msg){ msg = document.createElement("p"); msg.id = "score-send-msg"; msg.setAttribute("role","status");
+    msg.style.cssText = "margin:.5rem 0;font-weight:700;"; }
+  if (msg.previousElementSibling !== afterEl) afterEl.insertAdjacentElement("afterend", msg);
+  if (pass && pass.__scoreSent === key){ msg.textContent = L.sent; return; }
+  msg.textContent = L.sending;
+  try {
+    await fetch(SCORE_URL, {method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body: JSON.stringify({lab:o.lab, name:o.name, period:o.period || "", score:o.score, total:o.total, passed:true, lang:o.lang || "en"})});
+    if (pass) pass.__scoreSent = key; msg.textContent = L.sent;
+  } catch (e) { msg.textContent = L.fail; }
+}
+/* ===== SCORE SEND v1 END ===== */
 function certCanvas() {
   const t = state.test, W = 1600, H = 1000, c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -1364,6 +1390,7 @@ function certCanvas() {
 function copyCert() {
   const box = $('#certMsg'); if (!box) return;
   if (!state.certName) { box.innerHTML = '<div class="fbmsg bad" role="status">Type your name first.</div>'; $('#certName').focus(); return; }
+  sendLabScore({lab:'Sample & Estimate', name:state.certName, period:state.certPeriod, score:state.test.score, total:state.test.len, lang:'en'}, state.test, box);
   const canvas = certCanvas(); const url = canvas.toDataURL('image/png');
   const show = ok => { box.innerHTML = `<div class="fbmsg ${ok ? 'good' : ''}" role="status">${ok ? 'Certificate copied! Paste it where your teacher asked (Ctrl+V).' : 'Your browser blocked copying. Right-click the picture below and choose Copy image.'}</div><img class="copy-preview" alt="Your certificate" src="${url}">`; };
   try { navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise(res => canvas.toBlob(res, 'image/png')) })]).then(() => show(true)).catch(() => show(false)); }
